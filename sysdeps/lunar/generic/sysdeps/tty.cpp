@@ -12,6 +12,16 @@
 #include <sysdeps/lunar/generic/syscall-helpers.h>
 namespace mlibc {
 
+int Sysdeps<Tcgetwinsize>::operator()(int fd, struct winsize *winsz) {
+	int result;
+	return sysdep<Ioctl>(fd, TIOCGWINSZ, winsz, &result);
+}
+
+int Sysdeps<Tcsetwinsize>::operator()(int fd, const struct winsize *winsz) {
+	int result;
+	return sysdep<Ioctl>(fd, TIOCSWINSZ, const_cast<struct winsize *>(winsz), &result);
+}
+
 int Sysdeps<Tcgetattr>::operator()(int fd, struct termios *attr) {
 	return sysdep<Ioctl>(fd, TCGETS, attr, nullptr);
 }

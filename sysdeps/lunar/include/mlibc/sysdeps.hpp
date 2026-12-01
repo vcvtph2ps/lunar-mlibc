@@ -63,8 +63,10 @@ struct LunarSysdepTags : LibcPanic,
                          Faccessat,
                          Tcgetattr,
                          Tcsetattr,
-                          Kqueue,
-                          Kevent {};
+                         Kqueue,
+                         Kevent,
+                         Tcgetwinsize,
+                         Tcsetwinsize {};
 
 template <typename Tag>
 using Sysdeps = SysdepOf<LunarSysdepTags, Tag>;
