@@ -62,7 +62,9 @@ struct LunarSysdepTags : LibcPanic,
                          Access,
                          Faccessat,
                          Tcgetattr,
-                         Tcsetattr {};
+                         Tcsetattr,
+                          Kqueue,
+                          Kevent {};
 
 template <typename Tag>
 using Sysdeps = SysdepOf<LunarSysdepTags, Tag>;

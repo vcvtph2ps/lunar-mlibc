@@ -17,6 +17,7 @@ libc_sources += files(
     'generic/sysdeps/generic.cpp',
     'generic/sysdeps/tty.cpp',
     'generic/sysdeps/fs.cpp',
+    'generic/sysdeps/event.cpp',
     'generic/sysdeps/memory.cpp',
     'generic/sysdeps/mount.cpp',
     'generic/sysdeps/process.cpp',
@@ -84,7 +85,7 @@ if not no_headers
         follow_symlinks: true,
     )
     install_headers('include/lunar/syscall.h', subdir: 'lunar', follow_symlinks: true)
-    install_headers('include/sys/sysmacros.h', 'include/sys/mount.h', subdir: 'sys')
+    install_headers('include/sys/event.h', 'include/sys/sysmacros.h', 'include/sys/mount.h', subdir: 'sys')
 endif
 
 if not headers_only
