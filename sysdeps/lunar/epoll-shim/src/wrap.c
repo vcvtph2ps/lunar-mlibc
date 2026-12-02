@@ -13,6 +13,13 @@
 
 #include "compat_ppoll.h"
 
+#ifdef __lunar__
+int __lunar_poll(struct pollfd *fds, nfds_t nfds, int timeout);
+int __lunar_ppoll(
+    struct pollfd *fds, nfds_t nfds, struct timespec const *timeout, sigset_t const *sigmask
+);
+#endif
+
 static struct {
 	pthread_once_t wrap_init;
 
@@ -28,30 +35,40 @@ static struct {
 #endif
 #endif
 	typeof(fcntl) *real_fcntl;
-} wrap = { .wrap_init = PTHREAD_ONCE_INIT };
+} wrap = {.wrap_init = PTHREAD_ONCE_INIT};
 
-static void
-wrap_initialize_impl(void)
-{
+static void wrap_initialize_impl(void) {
+#ifdef __lunar__
+	wrap.real_read = read;
+	wrap.real_write = write;
+	wrap.real_close = close;
+	wrap.real_poll = __lunar_poll;
+	wrap.real_ppoll = __lunar_ppoll;
+	wrap.real_fcntl = fcntl;
+	return;
+#endif
+
 	/*
 	 * Try to get the "real" function with `RTLD_NEXT` first. If that
 	 * fails, it means that `libc` is before `libepoll-shim` in library
 	 * search order. This shouldn't really happen, but try with
 	 * `RTLD_DEFAULT` as a fallback anyway.
 	 */
-#define WRAP(fun)                                                    \
-	do {                                                         \
-		wrap.real_##fun = dlsym(RTLD_NEXT, #fun);            \
-		if (wrap.real_##fun == NULL) {                       \
-			wrap.real_##fun = dlsym(RTLD_DEFAULT, #fun); \
-		}                                                    \
-		if (wrap.real_##fun == NULL) {                       \
-			fprintf(stderr,                              \
-			    "epoll-shim: error resolving \"%s\" "    \
-			    "with dlsym RTLD_NEXT/RTLD_DEFAULT!\n",  \
-			    #fun);                                   \
-			abort();                                     \
-		}                                                    \
+#define WRAP(fun)                                                                                  \
+	do {                                                                                           \
+		wrap.real_##fun = dlsym(RTLD_NEXT, #fun);                                                  \
+		if (wrap.real_##fun == NULL) {                                                             \
+			wrap.real_##fun = dlsym(RTLD_DEFAULT, #fun);                                           \
+		}                                                                                          \
+		if (wrap.real_##fun == NULL) {                                                             \
+			fprintf(                                                                               \
+			    stderr,                                                                            \
+			    "epoll-shim: error resolving \"%s\" "                                              \
+			    "with dlsym RTLD_NEXT/RTLD_DEFAULT!\n",                                            \
+			    #fun                                                                               \
+			);                                                                                     \
+			abort();                                                                               \
+		}                                                                                          \
 	} while (0)
 
 	WRAP(read);
@@ -70,47 +87,43 @@ wrap_initialize_impl(void)
 #undef WRAP
 }
 
-static void
-wrap_initialize(void)
-{
+static void wrap_initialize(void) {
+#ifdef __lunar__
+	wrap_initialize_impl();
+	return;
+#else
 	int const oe = errno;
 	(void)pthread_once(&wrap.wrap_init, wrap_initialize_impl);
 	errno = oe;
+#endif
 }
 
-ssize_t
-real_read(int fd, void *buf, size_t nbytes)
-{
+ssize_t real_read(int fd, void *buf, size_t nbytes) {
 	wrap_initialize();
 	return wrap.real_read(fd, buf, nbytes);
 }
 
-ssize_t
-real_write(int fd, void const *buf, size_t nbytes)
-{
+ssize_t real_write(int fd, void const *buf, size_t nbytes) {
 	wrap_initialize();
 	return wrap.real_write(fd, buf, nbytes);
 }
 
-int
-real_close(int fd)
-{
+int real_close(int fd) {
 	wrap_initialize();
 	return wrap.real_close(fd);
 }
 
-int
-real_poll(struct pollfd fds[], nfds_t nfds, int timeout)
-{
+int real_poll(struct pollfd fds[], nfds_t nfds, int timeout) {
 	wrap_initialize();
 	return wrap.real_poll(fds, nfds, timeout);
 }
 
-int
-real_ppoll(struct pollfd fds[], nfds_t nfds,
+int real_ppoll(
+    struct pollfd fds[],
+    nfds_t nfds,
     struct timespec const *restrict timeout,
-    sigset_t const *restrict newsigmask)
-{
+    sigset_t const *restrict newsigmask
+) {
 #ifdef __APPLE__
 	return compat_ppoll(fds, nfds, timeout, newsigmask);
 #else
@@ -123,9 +136,7 @@ real_ppoll(struct pollfd fds[], nfds_t nfds,
 #endif
 }
 
-int
-real_fcntl(int fd, int cmd, ...)
-{
+int real_fcntl(int fd, int cmd, ...) {
 	wrap_initialize();
 	va_list ap;
 

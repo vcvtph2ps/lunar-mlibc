@@ -20,6 +20,7 @@ libc_sources += files(
     'generic/sysdeps/event.cpp',
     'generic/sysdeps/memory.cpp',
     'generic/sysdeps/mount.cpp',
+    'generic/sysdeps/poll.cpp',
     'generic/sysdeps/process.cpp',
     'generic/sysdeps/signal.cpp',
     host_machine.cpu_family() / 'signal.S',

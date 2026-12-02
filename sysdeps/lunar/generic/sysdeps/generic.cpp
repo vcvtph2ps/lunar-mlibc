@@ -5,6 +5,7 @@
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/tcb.hpp>
 #include <string.h>
+#include <bits/ansi/timespec.h>
 #include <sysdeps/lunar/generic/syscall-helpers.h>
 
 namespace mlibc {
@@ -33,8 +34,15 @@ int Sysdeps<TpSet>::operator()(void *pointer) {
 }
 
 int Sysdeps<ClockGet>::operator()(int clock, time_t *secs, long *nanos) {
-	STUB_WARN();
-	return ENOSYS;
+	struct timespec timespec;
+	syscall_result res = syscall(SYSCALL_SYS_CLOCK_GETTIME, (uint64_t)clock, (uintptr_t)&timespec);
+	if (res.is_error) {
+		return res.value;
+	}
+
+	*secs = timespec.tv_sec;
+	*nanos = timespec.tv_nsec;
+	return 0;
 }
 
 int Sysdeps<Uname>::operator()(struct utsname *buf) {
