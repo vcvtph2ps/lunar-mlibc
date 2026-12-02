@@ -51,6 +51,7 @@ struct kevent {
 #ifndef __MLIBC_ABI_ONLY
 
 int kqueue(void);
+int kqueue1(int flags);
 int kevent(
     int kq,
     const struct kevent *changelist,

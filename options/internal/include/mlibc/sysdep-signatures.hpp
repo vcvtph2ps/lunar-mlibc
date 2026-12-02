@@ -197,8 +197,6 @@ SYSDEP_FUNC(Socketpair, int domain, int type_and_flags, int proto, int *fds);
 SYSDEP_FUNC(Poll, struct pollfd *fds, nfds_t count, int timeout, int *num_events);
 SYSDEP_FUNC(Ppoll, struct pollfd *fds, nfds_t count, const struct timespec *ts, const sigset_t *mask, int *num_events);
 SYSDEP_FUNC(Ioctl, int fd, unsigned long request, void *arg, int *result);
-SYSDEP_FUNC(Kqueue, int *fd);
-SYSDEP_FUNC(Kevent, int fd, const struct kevent *changelist, size_t nchanges, struct kevent *eventlist, size_t nevents, const struct timespec *timeout, int *num_events);
 SYSDEP_FUNC(PosixDevctl, int fd, int dcmd, void *__restrict dev_data_ptr, size_t nbyte, int *__restrict dev_info_ptr);
 SYSDEP_FUNC(GetSockopt, int fd, int layer, int number, void *__restrict buffer, socklen_t *__restrict size);
 SYSDEP_FUNC(SetSockopt, int fd, int layer, int number, const void *buffer, socklen_t size);

@@ -7,41 +7,15 @@
 
 #include <sysdeps/lunar/generic/syscall-helpers.h>
 
-namespace mlibc {
-
-int Sysdeps<Kqueue>::operator()(int *fd) { SYSCALL_OUT_OR_ERROR(fd, SYSCALL_FS_KQUEUE); }
-
-int Sysdeps<Kevent>::operator()(
-    int kq,
-    const struct kevent *changelist,
-    size_t nchanges,
-    struct kevent *eventlist,
-    size_t nevents,
-    const struct timespec *timeout,
-    int *num_events
-) {
-	SYSCALL_OUT_OR_ERROR(
-	    num_events,
-	    SYSCALL_FS_KEVENT,
-	    kq,
-	    (uintptr_t)changelist,
-	    nchanges,
-	    (uintptr_t)eventlist,
-	    nevents,
-	    (uintptr_t)timeout
-	);
-}
-
-} // namespace mlibc
-
-extern "C" int kqueue(void) {
-	int fd;
-	if (int e = mlibc::sysdep<::Kqueue>(&fd); e) {
-		errno = e;
+extern "C" int kqueue1(int flags) {
+	syscall_result res = syscall(SYSCALL_FS_KQUEUE, flags);
+	if (res.is_error) {
+		errno = res.value;
 		return -1;
 	}
-	return fd;
+	return res.value;
 }
+extern "C" int kqueue() { return kqueue1(0); }
 
 extern "C" int kevent(
     int kq,
@@ -51,13 +25,19 @@ extern "C" int kevent(
     size_t nevents,
     const struct timespec *timeout
 ) {
-	int num_events;
-	if (int e = mlibc::sysdep<::Kevent>(
-	        kq, changelist, nchanges, eventlist, nevents, timeout, &num_events
-	    );
-	    e) {
-		errno = e;
+
+	syscall_result res = syscall(
+	    SYSCALL_FS_KEVENT,
+	    kq,
+	    (uintptr_t)changelist,
+	    nchanges,
+	    (uintptr_t)eventlist,
+	    nevents,
+	    (uintptr_t)timeout
+	);
+	if (res.is_error) {
+		errno = res.value;
 		return -1;
 	}
-	return num_events;
+	return res.value;
 }

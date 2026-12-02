@@ -63,8 +63,6 @@ struct LunarSysdepTags : LibcPanic,
                          Faccessat,
                          Tcgetattr,
                          Tcsetattr,
-                         Kqueue,
-                         Kevent,
                          Tcgetwinsize,
                          Tcsetwinsize {};
 
