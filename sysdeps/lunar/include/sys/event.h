@@ -12,6 +12,8 @@ extern "C" {
 /* Filters. */
 #define EVFILT_READ (-1)
 #define EVFILT_WRITE (-2)
+#define EVFILT_SIGNAL (-6)
+#define EVFILT_TIMER (-7)
 
 /* Change flags passed in the changelist. */
 #define EV_ADD 0x0001u
