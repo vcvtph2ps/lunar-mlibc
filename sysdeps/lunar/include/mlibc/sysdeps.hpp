@@ -66,7 +66,9 @@ struct LunarSysdepTags : LibcPanic,
                          Tcgetattr,
                          Tcsetattr,
                          Tcgetwinsize,
-                         Tcsetwinsize {};
+                         Tcsetwinsize,
+                         Sleep,
+                         Pause {};
 
 template <typename Tag>
 using Sysdeps = SysdepOf<LunarSysdepTags, Tag>;

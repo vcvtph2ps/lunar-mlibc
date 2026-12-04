@@ -1,11 +1,12 @@
 
+#include <bits/ansi/timespec.h>
+#include <cerrno>
 #include <cstdint>
 #include <errno.h>
 #include <lunar/syscall.h>
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/tcb.hpp>
 #include <string.h>
-#include <bits/ansi/timespec.h>
 #include <sysdeps/lunar/generic/syscall-helpers.h>
 
 namespace mlibc {
@@ -43,6 +44,24 @@ int Sysdeps<ClockGet>::operator()(int clock, time_t *secs, long *nanos) {
 	*secs = timespec.tv_sec;
 	*nanos = timespec.tv_nsec;
 	return 0;
+}
+
+int Sysdeps<Sleep>::operator()(int clock, time_t *secs, long *nanos) {
+	struct timespec req = {.tv_sec = *secs, .tv_nsec = *nanos};
+
+	syscall_result res = syscall(SYSCALL_SYS_SLEEP, (uint64_t)clock, (uintptr_t)&req);
+	if (res.is_error && res.value != EINTR) {
+		return res.value;
+	}
+
+	*secs = req.tv_sec;
+	*nanos = req.tv_nsec;
+	return res.value;
+}
+
+int Sysdeps<Pause>::operator()() {
+	syscall_result res = syscall(SYSCALL_SYS_PAUSE);
+	return res.value;
 }
 
 int Sysdeps<Uname>::operator()(struct utsname *buf) {
