@@ -116,6 +116,22 @@ int Sysdeps<Stat>::operator()(
 	return res.value;
 }
 
+int Sysdeps<Rename>::operator()(const char *path, const char *new_path) {
+	SYSCALL_OR_ERROR(SYSCALL_FS_RENAME, (uintptr_t)path, (uintptr_t)new_path);
+}
+
+int Sysdeps<Renameat>::operator()(
+    int olddirfd, const char *old_path, int newdirfd, const char *new_path
+) {
+	SYSCALL_OR_ERROR(
+	    SYSCALL_FS_RENAMEAT, olddirfd, (uintptr_t)old_path, newdirfd, (uintptr_t)new_path
+	);
+}
+
+int Sysdeps<Unlinkat>::operator()(int dirfd, const char *path, int flags) {
+	SYSCALL_OR_ERROR(SYSCALL_FS_UNLINK, dirfd, (uintptr_t)path, flags);
+}
+
 int Sysdeps<Ioctl>::operator()(int fd, unsigned long request, void *arg, int *result) {
 	SYSCALL_OUT_OR_ERROR(result, SYSCALL_FS_IOCTL, fd, request, (uintptr_t)arg);
 }
