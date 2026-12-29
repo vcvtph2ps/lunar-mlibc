@@ -1,6 +1,5 @@
 
 #include <bits/ansi/timespec.h>
-#include <cerrno>
 #include <cstdint>
 #include <errno.h>
 #include <lunar/syscall.h>
