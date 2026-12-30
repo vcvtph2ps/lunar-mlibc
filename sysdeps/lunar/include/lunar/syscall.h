@@ -110,6 +110,18 @@
 #define LUNAR_ASM_REG_A5 "a5"
 #define LUNAR_ASM_SYSCALL "ecall"
 #define LUNAR_ASM_CLOBBER "memory"
+#elif defined(__ia64__)
+#define LUNAR_ASM_REG_NUM "r15"
+#define LUNAR_ASM_REG_RET "r14"
+#define LUNAR_ASM_REG_ERR "r2"
+#define LUNAR_ASM_REG_A0 "r6"
+#define LUNAR_ASM_REG_A1 "r7"
+#define LUNAR_ASM_REG_A2 "r8"
+#define LUNAR_ASM_REG_A3 "r9"
+#define LUNAR_ASM_REG_A4 "r10"
+#define LUNAR_ASM_REG_A5 "r11"
+#define LUNAR_ASM_SYSCALL "break 0"
+#define LUNAR_ASM_CLOBBER "memory", "r3", "r4", "r5", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31"
 #endif
 
 struct syscall_result {

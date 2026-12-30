@@ -125,7 +125,7 @@ elf_addr handleIfunc(elf_addr addr) {
 			._hwcap = getauxval(AT_HWCAP),
 		};
 		return reinterpret_cast<ifunc_handler>(addr)(&ifunc_arg);
-	#elif defined(__i386__) || defined(__x86_64__) || defined(__m68k__)
+	#elif defined(__i386__) || defined(__x86_64__) || defined(__m68k__) || defined(__ia64__)
 		return reinterpret_cast<ifunc_handler>(addr)();
 	#else
 	#	error Unknown architecture
@@ -777,6 +777,8 @@ frg::expected<LinkerError, void> ObjectRepository::_fetchFromFile(SharedObject *
 				|| phdr->p_type == PT_GNU_EH_FRAME
 				|| phdr->p_type == PT_GNU_RELRO
 				|| phdr->p_type == PT_GNU_STACK
+				|| phdr->p_type == PT_IA_64_ARCHEXT
+				|| phdr->p_type == PT_IA_64_UNWIND
 				|| phdr->p_type == PT_GNU_PROPERTY) {
 			// ignore the phdr
 		}else{
@@ -832,6 +834,9 @@ void ObjectRepository::_parseDynamic(SharedObject *object) {
 		case DT_PLTGOT:
 			object->globalOffsetTable = (void **)(object->baseAddress
 					+ dynamic->d_un.d_ptr);
+#if defined(__ia64__)
+			object->textRelocations = true;
+#endif
 			break;
 		case DT_JMPREL:
 			object->lazyRelocTableOffset = dynamic->d_un.d_ptr;
@@ -1364,6 +1369,25 @@ void processLateRelocations(SharedObject *object) {
 	}
 }
 
+#if defined(__ia64__)
+static void callInitFunc(SharedObject *object, InitFuncPtr func) {
+	if(func == nullptr)
+		return;
+	struct alignas(16) Descriptor {
+		void *code;
+		void *gp;
+	};
+	Descriptor desc = { reinterpret_cast<void *>(func), static_cast<void *>(object->globalOffsetTable) };
+	reinterpret_cast<InitFuncPtr>(&desc)();
+}
+#else
+static void callInitFunc(SharedObject *object, InitFuncPtr func) {
+	(void)object;
+	if(func != nullptr)
+		func();
+}
+#endif
+
 void doInitialize(SharedObject *object) {
 	__ensure(object->wasLinked);
 	__ensure(!object->wasInitialized);
@@ -1373,8 +1397,7 @@ void doInitialize(SharedObject *object) {
 
 	if(rtldConfig.debugVerbose)
 		mlibc::infoLogger() << "rtld: Running DT_INIT function" << frg::endlog;
-	if(object->initPtr != nullptr)
-		object->initPtr();
+	callInitFunc(object, object->initPtr);
 
 	if(rtldConfig.debugVerbose)
 		mlibc::infoLogger() << "rtld: Running DT_INIT_ARRAY functions" << frg::endlog;
@@ -1404,8 +1427,7 @@ void doDestruct(SharedObject *object) {
 
 	if(rtldConfig.debugVerbose)
 		mlibc::infoLogger() << "rtld: Running DT_FINI function" << frg::endlog;
-	if(object->finiPtr != nullptr)
-		object->finiPtr();
+	callInitFunc(object, object->finiPtr);
 
 	if(rtldConfig.debugVerbose)
 		mlibc::infoLogger() << "rtld: Object destruction complete" << frg::endlog;
@@ -1568,7 +1590,7 @@ const char *ObjectSymbol::getString() {
 
 uintptr_t ObjectSymbol::virtualAddress() {
 	auto bind = ELF_ST_BIND(_symbol->st_info);
-	__ensure(bind == STB_GLOBAL || bind == STB_WEAK || bind == STB_GNU_UNIQUE);
+	__ensure(bind == STB_LOCAL || bind == STB_GLOBAL || bind == STB_WEAK || bind == STB_GNU_UNIQUE);
 	__ensure(_symbol->st_shndx != SHN_UNDEF);
 
 	if (ELF_ST_TYPE(_symbol->st_info) == STT_GNU_IFUNC)
@@ -2219,7 +2241,10 @@ void Loader::_processRelocations(Relocation &rel) {
 	if(rel.symbol_index()) {
 		auto [sym, ver] = rel.object()->getSymbolByIndex(rel.symbol_index());
 
-		if (rel.object()->symbolicResolution)
+		if(ELF_ST_BIND(sym.symbol()->st_info) == STB_LOCAL)
+			p = ObjectSymbol{rel.object(), sym.symbol()};
+
+		if (!p && rel.object()->symbolicResolution)
 			p = resolveInObject(rel.object(), sym.getString(), ver);
 
 		if (!p)
@@ -2244,10 +2269,16 @@ void Loader::_processRelocations(Relocation &rel) {
 	case R_JUMP_SLOT: {
 		__ensure(!rel.addend_norel());
 		uintptr_t symbol_addr = p ? p->virtualAddress() : 0;
+#if defined(__ia64__)
+		auto desc = reinterpret_cast<uintptr_t *>(rel.destination());
+		desc[0] = symbol_addr;
+		desc[1] = p ? reinterpret_cast<uintptr_t>(p->object()->globalOffsetTable) : 0;
+#else
 		rel.relocate(symbol_addr);
+#endif
 	} break;
 
-#if !defined(__riscv) && !defined(__loongarch64)
+#if !defined(__riscv) && !defined(__loongarch64) && !defined(__ia64__)
 	// on some architectures, R_GLOB_DAT can be defined to other relocations
 	case R_GLOB_DAT: {
 		__ensure(rel.symbol_index());
@@ -2261,6 +2292,16 @@ void Loader::_processRelocations(Relocation &rel) {
 		uintptr_t symbol_addr = p ? p->virtualAddress() : 0;
 		rel.relocate(symbol_addr + rel.addend_rel());
 	} break;
+
+#if defined(__ia64__)
+	case R_FPTR: {
+		uintptr_t symbol_addr = p ? p->virtualAddress() : 0;
+		auto desc = reinterpret_cast<uintptr_t *>(getLdsoAllocator().allocate(16));
+		desc[0] = symbol_addr + rel.addend_rel();
+		desc[1] = p ? reinterpret_cast<uintptr_t>(p->object()->globalOffsetTable) : 0;
+		rel.relocate(reinterpret_cast<uintptr_t>(desc));
+	} break;
+#endif
 
 	case R_RELATIVE: {
 		__ensure(!rel.symbol_index());
@@ -2495,6 +2536,7 @@ void Loader::_processStaticRelocations(SharedObject *object) {
 	}
 }
 
+#if !defined(__ia64__)
 namespace {
 
 void panicOnPltLazyBinding() {
@@ -2502,12 +2544,15 @@ void panicOnPltLazyBinding() {
 }
 
 } // namespace
+#endif
 
 void Loader::_processLazyRelocations(SharedObject *object) {
+#if !defined(__ia64__)
 	if(object->globalOffsetTable) {
 		object->globalOffsetTable[1] = object;
 		object->globalOffsetTable[2] = (void *)&panicOnPltLazyBinding;
 	}
+#endif
 
 	if(!object->lazyTableSize)
 		return;
@@ -2554,8 +2599,17 @@ void Loader::_processLazyRelocations(SharedObject *object) {
 					mlibc::infoLogger() << "rtld: Unresolved weak JUMP_SLOT symbol "
 						<< sym.getString() << " in object " << object->name << frg::endlog;
 				*((uintptr_t *)rel_addr) = 0;
+#if defined(__ia64__)
+				((uintptr_t *)rel_addr)[1] = 0;
+#endif
 			}else{
+#if defined(__ia64__)
+				((uintptr_t *)rel_addr)[0] = p->virtualAddress() + addend;
+				((uintptr_t *)rel_addr)[1]
+						= reinterpret_cast<uintptr_t>(p->object()->globalOffsetTable);
+#else
 				*((uintptr_t *)rel_addr) = p->virtualAddress();
+#endif
 			}
 			break;
 		}

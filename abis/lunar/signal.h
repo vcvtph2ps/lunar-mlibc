@@ -150,16 +150,34 @@ struct sigaction {
 	int sa_flags;
 };
 
-#if defined(__x86_64__) || (defined(__riscv) && __riscv_xlen == 64)
+#if defined(__x86_64__) || (defined(__riscv) && __riscv_xlen == 64) || defined(__ia64__)
 
 typedef struct {
 #if defined(__x86_64__)
 	unsigned long gregs[16];
-#elif defined(__riscv) && __riscv_xlen == 64
-	unsigned long gregs[32];
-#endif
 	unsigned long pc;
 	unsigned long flags;
+#elif defined(__riscv) && __riscv_xlen == 64
+	unsigned long gregs[32];
+	unsigned long pc;
+	unsigned long flags;
+#elif defined(__ia64__)
+	unsigned long gregs[32];
+	unsigned long pr;
+	unsigned long br[8];
+	unsigned long ar_pfs;
+	unsigned long ar_unat;
+	unsigned long ar_rsc;
+	unsigned long ar_bspstore;
+	unsigned long ar_rnat;
+	unsigned long ar_ifs;
+	unsigned long ar_fpsr;
+	unsigned long ar_lc;
+	unsigned long ar_ccv;
+	unsigned long fp_scratch[10][2];
+	unsigned long pc;
+	unsigned long flags;
+#endif
 } mcontext_t;
 
 typedef struct __ucontext {

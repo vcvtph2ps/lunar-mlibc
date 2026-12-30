@@ -15,7 +15,7 @@ typedef unsigned long elf_greg_t;
 #	include <sys/user.h>
 
 #	define ELF_NGREG (sizeof (struct user_regs_struct) / sizeof (elf_greg_t))
-#elif defined(__aarch64__) || defined(__riscv)
+#elif defined(__aarch64__) || defined(__riscv) || defined(__ia64__)
 #	define ELF_NGREG NGREG
 #else
 #	error "Missing architecture specific code."

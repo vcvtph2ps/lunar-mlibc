@@ -1,0 +1,4 @@
+#pragma once
+
+#define JMP_BUF_RSE_OFFSET 200
+#define JMP_BUF_SAVESIGS_OFFSET 224

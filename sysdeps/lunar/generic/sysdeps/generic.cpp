@@ -28,6 +28,9 @@ int Sysdeps<TpSet>::operator()(void *pointer) {
 #if defined(__riscv) && __riscv_xlen == 64
 	asm volatile("mv tp, %0" ::"r"(pointer));
 	return 0;
+#elif defined(__ia64__)
+	asm volatile("mov r13 = %0" ::"r"(pointer) : "memory");
+	return 0;
 #else
 	SYSCALL_OR_ERROR(SYSCALL_SYS_TCB_SET, (uintptr_t)pointer);
 #endif

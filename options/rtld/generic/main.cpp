@@ -48,6 +48,11 @@ mlibc::RtldConfig rtldConfig = {
 };
 
 uintptr_t *entryStack;
+
+#if defined(__ia64__)
+static uintptr_t ia64EntryDescriptor[2];
+#endif
+
 static constinit Tcb earlyTcb{};
 frg::manual_box<ObjectRepository> initialRepository;
 frg::manual_box<Scope> globalScope;
@@ -102,7 +107,7 @@ inline uintptr_t getLdsoBase() {
 	auto linktime_dynamic = reinterpret_cast<uintptr_t>(_GLOBAL_OFFSET_TABLE_[0]);
 	auto runtime_dynamic = reinterpret_cast<uintptr_t>(_DYNAMIC);
 	return runtime_dynamic - linktime_dynamic;
-#elif defined(__riscv)
+#elif defined(__riscv) || defined(__ia64__)
 	return reinterpret_cast<uintptr_t>(&__ehdr_start);
 #elif defined(__m68k__)
 	uintptr_t *gotpc;
@@ -132,6 +137,16 @@ inline elf_dyn *getPcDynamic() {
 // - There are no references to external symbols.
 // Note that this code is fragile in the sense that it must not contain relocations itself.
 // TODO: Use tooling to verify this at compile time.
+#if defined(__ia64__)
+struct Ia64BootstrapFptr {
+	uintptr_t ip;
+	uintptr_t gp;
+};
+
+static Ia64BootstrapFptr ia64BootstrapFptrTable[256];
+static size_t ia64BootstrapFptrCount;
+#endif
+
 extern "C"
 #if defined(__m68k__) \
 	&& (defined(__GNUC__) && !defined(__clang__))
@@ -147,7 +162,11 @@ void relocateSelf() {
 	size_t rel_size = 0;
 	size_t relr_offset = 0;
 	size_t relr_size = 0;
-	for(size_t i = 0; dynamic[i].d_tag != DT_NULL; i++) {
+#if defined(__ia64__)
+	size_t symtab_offset = 0;
+	size_t pltgot_offset = 0;
+#endif
+	for (size_t i = 0; dynamic[i].d_tag != DT_NULL; i++) {
 		auto ent = &dynamic[i];
 		switch(ent->d_tag) {
 		case DT_REL: rel_offset = ent->d_un.d_ptr; break;
@@ -156,6 +175,10 @@ void relocateSelf() {
 		case DT_RELASZ: rela_size = ent->d_un.d_val; break;
 		case DT_RELR: relr_offset = ent->d_un.d_ptr; break;
 		case DT_RELRSZ: relr_size = ent->d_un.d_val; break;
+		#if defined(__ia64__)
+		case DT_SYMTAB: symtab_offset = ent->d_un.d_ptr; break;
+		case DT_PLTGOT: pltgot_offset = ent->d_un.d_ptr; break;
+		#endif
 		}
 	}
 
@@ -165,7 +188,23 @@ void relocateSelf() {
 		auto reloc = reinterpret_cast<elf_rela *>(ldso_base + rela_offset + disp);
 
 		auto type = ELF_R_TYPE(reloc->r_info);
-		if(ELF_R_SYM(reloc->r_info))
+#if defined(__ia64__)
+		if (type == R_IA64_FPTR64LSB) {
+			auto sym_index = ELF_R_SYM(reloc->r_info);
+			auto sym = reinterpret_cast<elf_sym *>(ldso_base + symtab_offset) + sym_index;
+			auto &desc = ia64BootstrapFptrTable[ia64BootstrapFptrCount++];
+			__ensure(
+			    ia64BootstrapFptrCount
+			    <= sizeof(ia64BootstrapFptrTable) / sizeof(ia64BootstrapFptrTable[0])
+			);
+			desc.ip = ldso_base + sym->st_value + reloc->r_addend;
+			desc.gp = ldso_base + pltgot_offset;
+			*reinterpret_cast<uintptr_t *>(ldso_base + reloc->r_offset) =
+			    reinterpret_cast<uintptr_t>(&desc);
+			continue;
+		}
+#endif
+		if (ELF_R_SYM(reloc->r_info))
 			__builtin_trap();
 
 		auto p = reinterpret_cast<uintptr_t *>(ldso_base + reloc->r_offset);
@@ -347,7 +386,12 @@ static constexpr uint64_t supportedDtFlags1 = DF_1_NOW;
 #endif
 
 extern "C" void *interpreterMain(uintptr_t *entry_stack) {
-	if(rtldConfig.debug)
+#if defined(__ia64__)
+	// @hack: psABI requires 16 bytes of scratch space above the stack pointer, on entry we need to
+	// skip this space for the sysv argument block
+	entry_stack = (uintptr_t *)(((uintptr_t)entry_stack) + 16);
+#endif
+	if (rtldConfig.debug)
 		mlibc::infoLogger() << "Entering ld.so" << frg::endlog;
 	entryStack = entry_stack;
 
@@ -423,7 +467,8 @@ extern "C" void *interpreterMain(uintptr_t *entry_stack) {
 		case DT_RELRENT:
 		case DT_PLTGOT:
 		case DT_BIND_NOW:
-			continue;
+		case DT_IA_64_PLT_RESERVE:
+				continue;
 		case DT_FLAGS: {
 			if((ent->d_un.d_val & ~supportedDtFlags) == 0) {
 				continue;
@@ -673,7 +718,14 @@ extern "C" void *interpreterMain(uintptr_t *entry_stack) {
 	if(rtldConfig.debug)
 		mlibc::infoLogger() << "Leaving ld.so, jump to "
 				<< (void *)executableSO->entry << frg::endlog;
+#if defined(__ia64__)
+	// Return {entry, gp}; see ia64EntryDescriptor above.
+	ia64EntryDescriptor[0] = reinterpret_cast<uintptr_t>(executableSO->entry);
+	ia64EntryDescriptor[1] = reinterpret_cast<uintptr_t>(executableSO->globalOffsetTable);
+	return ia64EntryDescriptor;
+#else
 	return executableSO->entry;
+#endif
 }
 
 void setDlError(frg::string<LdsoAllocator> error) {
@@ -724,10 +776,17 @@ const char *__dlapi_error() {
 	return entry->message.data();
 }
 
+#if defined(__ia64__)
+extern "C" [[ gnu::visibility("default") ]]
+void *__dlapi_get_tls(size_t index, size_t offset) {
+	return reinterpret_cast<char *>(accessDtvIndex(index)) + offset;
+}
+#else
 extern "C" [[ gnu::visibility("default") ]]
 void *__dlapi_get_tls(struct __abi_tls_entry *entry) {
 	return reinterpret_cast<char *>(accessDtvIndex(entry->index)) + entry->offset;
 }
+#endif
 
 extern "C" [[ gnu::visibility("default") ]]
 const mlibc::RtldConfig &__dlapi_get_config() {

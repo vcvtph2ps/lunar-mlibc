@@ -235,6 +235,7 @@ if default_library_paths.length() == 0
 		'arm': 32,
 		'm68k': 32,
 		'loongarch64': 64,
+		'ia64': 64,
 	}
 	if target_word_size.get(target_machine.cpu_family()) == 64
 		default_library_paths = ['/lib', '/lib64', '/usr/lib', '/usr/lib64']
@@ -602,6 +603,10 @@ rtld_sources += [
 	'options/rtld/generic/linker.cpp',
 	'options/rtld' / host_machine.cpu_family() / 'runtime.S'
 ]
+
+if host_machine.cpu_family() == 'ia64'
+	rtld_sources += files('options/internal/ia64/atomics.cpp')
+endif
 
 rtld_dso_sources += ['options/rtld' / host_machine.cpu_family() / 'entry.S']
 

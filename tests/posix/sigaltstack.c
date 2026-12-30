@@ -56,6 +56,9 @@ int main() {
 #elif defined(__loongarch64)
 	asm volatile ("addi.d $sp, $r0, 0\n"
 		"\t" "st.d $r0, $sp, 0");
+#elif defined(__ia64__)
+	asm volatile ("mov r12 = r0 ;;\n"
+		"\t" "st8 [r12] = r0");
 #else
 #	error Unknown architecture
 #endif

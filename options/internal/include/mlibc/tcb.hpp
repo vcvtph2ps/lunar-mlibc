@@ -225,6 +225,8 @@ static_assert(sizeof(Tcb) - offsetof(Tcb, cancelBits) == 104);
 static_assert(sizeof(Tcb) - offsetof(Tcb, cancelBits) == 0x34);
 #elif defined(__loongarch64)
 static_assert(sizeof(Tcb) - offsetof(Tcb, cancelBits) == 104);
+#elif defined(__ia64__)
+static_assert(offsetof(Tcb, cancelBits) == 40);
 #else
 #error "Missing architecture specific code."
 #endif

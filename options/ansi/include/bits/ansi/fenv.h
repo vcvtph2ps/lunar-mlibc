@@ -125,6 +125,28 @@ typedef struct {
 	unsigned int __fp_control_register;
 } fenv_t;
 
+#elif defined(__ia64__)
+
+#define FE_INVALID 0x01
+#define FE_DENORMAL 0x02
+#define FE_DIVBYZERO 0x04
+#define FE_OVERFLOW 0x08
+#define FE_UNDERFLOW 0x10
+#define FE_INEXACT 0x20
+
+#define FE_ALL_EXCEPT (FE_INEXACT | FE_UNDERFLOW | FE_OVERFLOW | FE_DIVBYZERO | FE_INVALID)
+
+#define FE_TONEAREST 0x000
+#define FE_DOWNWARD 0x400
+#define FE_UPWARD 0x800
+#define FE_TOWARDZERO 0xc00
+
+typedef unsigned int fexcept_t;
+
+typedef struct {
+	unsigned long __fpsr;
+} fenv_t;
+
 #else
 #error Unknown architecture
 #endif
